@@ -37,8 +37,8 @@ The run is green only when all legs hold.
 
 - dotnet/maui#40327
 - dotnet/maui#16569
-- CTM issue: <CTM-ISSUE-URL>
-- Latest run: <RUN-URL>
+- CTM issue: https://github.com/CommunityToolkit/Maui/issues/3531
+- Latest run: https://github.com/TheCodeTraveler/ctm-style-binding-setter-repro/actions/runs/48182068938
 
 > [!NOTE]
 > Drafted by Brandon's Claude (AI) on Brandon's behalf.
