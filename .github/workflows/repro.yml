@@ -1,0 +1,87 @@
+name: repro
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CTM_COMMIT: 0597a8261f984c1c8c2aee690d50e06300ab19bc
+
+jobs:
+  maui-only:
+    name: maui-only (${{ matrix.leg }}, MAUI ${{ matrix.maui }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { leg: control, maui: 11.0.10, expect: frame-kept }
+          - { leg: bug, maui: 11.0.20, expect: setter-applied }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Run the repro
+        run: dotnet run --project src/MauiPrecedenceRepro -c Release -p:MauiVersion=${{ matrix.maui }} -- --expect ${{ matrix.expect }}
+      - name: Check that the run used the intended MAUI version
+        run: grep -q "Microsoft.Maui.Controls.Core/${{ matrix.maui }}" "obj/${{ matrix.maui }}/project.assets.json"
+
+  ctm-theory:
+    name: ctm-theory (${{ matrix.leg }}, MAUI ${{ matrix.maui }}, fix ${{ matrix.fix }})
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { leg: control, maui: 11.0.10, fix: false, expect: pass }
+          - { leg: bug, maui: 11.0.20, fix: false, expect: fail }
+          - { leg: fix, maui: 11.0.10, fix: true, expect: pass }
+          - { leg: fix, maui: 11.0.20, fix: true, expect: pass }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Clone CommunityToolkit/Maui at the pinned commit
+        run: |
+          git clone https://github.com/CommunityToolkit/Maui ctm
+          git -C ctm checkout --detach "$CTM_COMMIT"
+      - name: Apply the fix
+        if: matrix.fix
+        run: |
+          if [ ! -f ctm/fix.patch ]; then
+            echo "::error::ctm/fix.patch is missing, so the fix legs cannot run"
+            exit 1
+          fi
+          git -C ctm apply ../ctm/fix.patch
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: ctm/global.json
+      - name: Install the maui workload
+        run: dotnet workload install maui
+      - name: Run CTM's BindingSetMidRunTests
+        run: |
+          set +e
+          dotnet test --project ctm/src/CommunityToolkit.Maui.UnitTests -c Release -p:MauiPackageVersion=${{ matrix.maui }} -- --filter-class "CommunityToolkit.Maui.UnitTests.Animations.BindingSetMidRunTests" | tee test.log
+          echo "${PIPESTATUS[0]}" > test.exitcode
+          exit 0
+      - name: Check the result
+        run: |
+          exitcode=$(cat test.exitcode)
+          if [ "${{ matrix.expect }}" = "pass" ]; then
+            [ "$exitcode" = "0" ] || { echo "::error::expected the tests to pass, exit code $exitcode"; exit 1; }
+            grep -E "failed: 0" test.log || { echo "::error::expected 'failed: 0' in the log"; exit 1; }
+          else
+            [ "$exitcode" != "0" ] || { echo "::error::expected the tests to fail, but they passed"; exit 1; }
+            grep -E "failed: 24" test.log || { echo "::error::expected 'failed: 24' in the log"; exit 1; }
+            grep -F "the run never saw the setter" test.log || { echo "::error::expected 'the run never saw the setter' in the log"; exit 1; }
+          fi
+      - name: Check that the run used the intended MAUI version
+        run: |
+          found=$(grep -rl "Microsoft.Maui.Controls.Core/${{ matrix.maui }}" ctm/src --include=project.assets.json | head -n 1)
+          [ -n "$found" ] || { echo "::error::no project.assets.json holds Microsoft.Maui.Controls.Core/${{ matrix.maui }}"; exit 1; }

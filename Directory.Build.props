@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <MauiVersion Condition="'$(MauiVersion)' == ''">11.0.10</MauiVersion>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)obj/$(MauiVersion)/</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)bin/$(MauiVersion)/</BaseOutputPath>
+  </PropertyGroup>
+</Project>
