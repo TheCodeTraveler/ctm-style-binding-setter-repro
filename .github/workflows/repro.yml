@@ -66,9 +66,10 @@ jobs:
       - name: Install the maui workload
         run: dotnet workload install maui
       - name: Run CTM's BindingSetMidRunTests
+        # From inside the clone, so its global.json turns on the Microsoft.Testing.Platform runner that dotnet test --project needs
         run: |
           set +e
-          dotnet test --project D:/c/src/CommunityToolkit.Maui.UnitTests -c Release -p:MauiPackageVersion=${{ matrix.maui }} -- --filter-class "CommunityToolkit.Maui.UnitTests.Animations.BindingSetMidRunTests" | tee test.log
+          (cd D:/c && dotnet test --project src/CommunityToolkit.Maui.UnitTests -c Release -p:MauiPackageVersion=${{ matrix.maui }} -- --filter-class "CommunityToolkit.Maui.UnitTests.Animations.BindingSetMidRunTests") | tee test.log
           echo "${PIPESTATUS[0]}" > test.exitcode
           exit 0
       - name: Check the result
