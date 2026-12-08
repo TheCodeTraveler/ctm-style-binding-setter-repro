@@ -1,0 +1,176 @@
+diff --git a/src/CommunityToolkit.Maui.UnitTests/Animations/AnimationWriteContract.md b/src/CommunityToolkit.Maui.UnitTests/Animations/AnimationWriteContract.md
+index 89cae944..027dfeaa 100644
+--- a/src/CommunityToolkit.Maui.UnitTests/Animations/AnimationWriteContract.md
++++ b/src/CommunityToolkit.Maui.UnitTests/Animations/AnimationWriteContract.md
+@@ -183,16 +183,16 @@ A cell where the contract allows more than one behavior. The matrix accepts each
+     - `Animate_TwoWayAppWriteAndClearRightBeforeTheFinalWriteWithASourceThatRaisesNoPropertyChanged_LeavesTheSourceAtTheAppsValue`: the app's value.
+     - `Animate_OneWayToSourceClearRightBeforeTheFinalWrite_LeavesTheSourceAtTheRunsLastChange`: the value of the runs' last change.
+   - Listed under [Rare setups](https://learn.microsoft.com/dotnet/communitytoolkit/maui/animations/#rare-setups) in the animations docs, which each animation's remarks link to.
+-- **L8, a binding set during a run keeps the frame under it.** `SetBinding`, and a Style's, VisualState's or Trigger's (`DataTrigger`, `MultiTrigger`) setter whose value is a binding (`Setter.Apply` goes through `SetBinding`, at the trigger's specificity for a trigger), keep the frame the view shows at that moment under the binding.
+-  - MAUI reason: in .NET MAUI 11.0.10, `SetBinding` moves the top value entry into the binding's slot (`FromBinding`) whenever it ranks above that slot, and during a run that entry is the run's frame. No public API removes a `FromBinding` value: `RemoveBinding` leaves the values alone, and `ClearValue` clears only a local value. The Toolkit cannot see the move either.
++- **L8, a binding set during a run keeps the frame under it.** `SetBinding`, and a VisualState's or Trigger's (`DataTrigger`, `MultiTrigger`) setter whose value is a binding (`Setter.Apply` goes through `SetBinding`, at the state's or trigger's specificity), keep the frame the view shows at that moment under the binding. On .NET MAUI 11.0.10 a Style's setter whose value is a binding does too. From 11.0.20 on, it does not, and neither does a VisualState's setter that an implicit Style brings for the Normal state or a state the app named (MAUI reason below).
++  - MAUI reason: `SetBinding` moves the top value entry into the binding's slot (`FromBinding`) when that entry ranks above the slot, and during a run that entry is the run's frame. .NET MAUI 11.0.10 does it for every binding. From 11.0.20 on, it does it only for a binding that ranks at or above the slot (dotnet/maui#40327, which fixed dotnet/maui#16569): one set directly, a Trigger's setter, or a VisualState's setter, except one that an implicit Style brings for the Normal state or a state the app named (not a state .NET MAUI enters itself, such as Disabled or PointerOver). Those setters and every Style's own setters rank below the slot, so from 11.0.20 on, their binding keeps no frame: it removes the frame as a plain setter does (M2), an external write. While a binding the app set is on the property, it does not apply at all: `SetBinding` only stores a binding that ranks below the one in place. No public API removes a `FromBinding` value: `RemoveBinding` leaves the values alone, and `ClearValue` clears only a local value. The Toolkit cannot see the move either.
+   - Documented behavior:
+     - A later Style ranks below that slot, so it is stored under the frame without a PropertyChanged: the view shows the frame, the platform view and the last PropertyChanged keep the value before.
+     - A later `ClearValue`, or a VisualState left later, shows the frame.
+-    - A Style whose setter is a binding never applies its value: the run never sees it and ends at its original value, and a later change of that binding's source is stored under the frame too.
++    - A Style whose setter is a binding, on .NET MAUI 11.0.10, never applies its value: the run never sees it and ends at its original value, and a later change of that binding's source is stored under the frame too. From 11.0.20 on, over the default value, it is an external write like a Style with a plain value (P2-external-write): the run ends at the setter's value, in sync, and the setter's binding keeps following its source. Over a local value or a binding the app set, that value stays above the setter, and the run ends at it.
+     - A VisualState or Trigger whose setter is a binding, entered and left during the run, ends the run at the frame (leaving it shows the frame, an external value then). Entered during the run and left after its end, a trigger ends at the same values as a VisualState.
+   - .NET MAUI's own `FadeToAsync` writes local values, so a binding set during it keeps a frame under it too, but its end value stays above a later Style.
+-  - Asserted: family K sets a TwoWay or OneWayToSource binding, also one whose source holds the value the view shows, gives a TwoWay binding its BindingContext, assigns a Style whose setter is a binding, or enters (frame 3) and leaves (frame 5) a VisualState whose setter is a binding, between frames or inside the frame's `PropertyChanged`, over the default value, a local value and a OneWay binding, then takes a later Style or a later `ClearValue` after the end. The limit's replay writes the frame as a handler value right before the binding, as the run did, so its shadow keeps that frame as .NET MAUI does. Rows pass when the end, the value after the later change and the value after the later step match a shadow, and a desync is excused only by the limit's shadow showing that same frame. Over a local value or a OneWay binding .NET MAUI moves the earlier value the same way without a run, so only the limit's replay matches there.
+-  - `BindingSetMidRunTests` asserts the values exactly for all 12 animations and both ticker timings.
++  - Asserted: family K sets a TwoWay or OneWayToSource binding, also one whose source holds the value the view shows, gives a TwoWay binding its BindingContext, assigns a Style whose setter is a binding, or enters (frame 3) and leaves (frame 5) a VisualState whose setter is a binding, between frames or inside the frame's `PropertyChanged`, over the default value, a local value and a OneWay binding, then takes a later Style or a later `ClearValue` after the end. The limit's replay writes the frame as a handler value right before the binding, as the run did, so its shadow keeps that frame as .NET MAUI does. Rows pass when the end, the value after the later change and the value after the later step match a shadow, and a desync is excused only by the limit's shadow showing that same frame. Over a local value or a OneWay binding .NET MAUI moves the earlier value the same way without a run, so only the limit's replay matches there. From .NET MAUI 11.0.20 on, a Style whose setter is a binding moves no value, so over the default value and a local value the limit's replay shows the same values as the replay without it.
++  - `BindingSetMidRunTests` asserts the values exactly for all 12 animations and both ticker timings. For a Style whose setter is a binding it first asks .NET MAUI, on a view with no run, whether that Style's binding is stored under a handler value (11.0.10) or replaces it (11.0.20 and later), and asserts that behavior's values. CI runs the unit tests on the pinned .NET MAUI 11.0.10 and again on the latest release, so both are checked.
+   - Listed under [Rare setups](https://learn.microsoft.com/dotnet/communitytoolkit/maui/animations/#rare-setups) in the animations docs, which each animation's remarks link to: set bindings before the animation starts or after its Task ends.
+ - **L9, a TwoWay source that raises PropertyChanged again without a change.** The same property name again, `string.Empty` (every property), or a `PropertyChanged` that reaches .NET MAUI after the setter returned (raised off the UI thread, which .NET MAUI posts, or posted to the UI thread by the source, as `Dispatcher.Dispatch` does), which .NET MAUI then applies between frames. .NET MAUI writes the source's value again, and the source holds the frame the run last wrote, as it converted it.
+   - MAUI reason: that write is an equal write between frames (M5): a new box, no PropertyChanged, at a specificity the Toolkit cannot read, exactly like the app writing the value the view shows, which counts as an external write (P2). Counting it as the run's own would end that app write at R as a handler value over the app's local value (M3).
+diff --git a/src/CommunityToolkit.Maui.UnitTests/Animations/AnimationWriteContractRunner.cs b/src/CommunityToolkit.Maui.UnitTests/Animations/AnimationWriteContractRunner.cs
+index 05f94416..096d2062 100644
+--- a/src/CommunityToolkit.Maui.UnitTests/Animations/AnimationWriteContractRunner.cs
++++ b/src/CommunityToolkit.Maui.UnitTests/Animations/AnimationWriteContractRunner.cs
+@@ -1782,7 +1782,7 @@ void PerformWrite(OtherWrite write, bool isSecondWrite)
+ 				});
+ 				break;
+ 
+-			// The setter's binding ranks below the frame it keeps under it, so its value never shows during the run
++			// On .NET MAUI 11.0.10 the setter's binding ranks below the frame it keeps under it, so its value never shows during the run; from 11.0.20 on it replaces the frame as a plain Style setter does, unless a binding the app set keeps it from applying (AnimationWriteContract.md L8)
+ 			case OtherWrite.StyleWithABindingSetterAssigned:
+ 				var bindingSettersValue = MatrixValues.GetExternalWritesValue(property, originalValue);
+ 				Act(FormattableString.Invariant($"app assigns a Style whose setter binds {bindingSettersValue:0.####}"), () =>
+@@ -1946,7 +1946,7 @@ void LeaveTheStateWithABindingSetter()
+ 		});
+ 	}
+ 
+-	// SetBinding moves the top entry into the binding's slot when it ranks above it: during a run that entry is the run's frame (AnimationWriteContract.md L8)
++	// SetBinding moves the top entry into the binding's slot when it ranks above it (from .NET MAUI 11.0.20 on only for a binding at or above that slot, which a Style's setter is not): during a run that entry is the run's frame (AnimationWriteContract.md L8)
+ 	void RecordTheFrameABindingKeepsUnderIt()
+ 	{
+ 		if (runs.Exists(run => !run.HasEnded && run.Animates(property)))
+diff --git a/src/CommunityToolkit.Maui.UnitTests/Animations/AnimationWriteContractScenarios.cs b/src/CommunityToolkit.Maui.UnitTests/Animations/AnimationWriteContractScenarios.cs
+index 761a00ea..2c7adb85 100644
+--- a/src/CommunityToolkit.Maui.UnitTests/Animations/AnimationWriteContractScenarios.cs
++++ b/src/CommunityToolkit.Maui.UnitTests/Animations/AnimationWriteContractScenarios.cs
+@@ -1461,8 +1461,8 @@ static void AddCancelAtTheNaturalEndScenarios(List<MatrixScenario> scenarios)
+ 		}
+ 	}
+ 
+-	// .NET MAUI's SetBinding, also a Style's, VisualState's or Trigger's setter whose value is a binding, keeps the frame the view shows under the binding, where a later Style
+-	// or ClearValue finds it (AnimationWriteContract.md L8). The later steps check every binding a run meets mid-run
++	// .NET MAUI's SetBinding, also a VisualState's or Trigger's setter whose value is a binding (and on .NET MAUI 11.0.10 a Style's), keeps the frame the view shows under the binding,
++	// where a later Style or ClearValue finds it (AnimationWriteContract.md L8). The later steps check every binding a run meets mid-run
+ 	static void AddBindingsThatKeepTheFrameUnderThemScenarios(List<MatrixScenario> scenarios)
+ 	{
+ 		StartingValueSource[] starts = [StartingValueSource.DefaultValue, StartingValueSource.LocalValue, StartingValueSource.OneWayBinding];
+diff --git a/src/CommunityToolkit.Maui.UnitTests/Animations/BindingSetMidRunTests.cs b/src/CommunityToolkit.Maui.UnitTests/Animations/BindingSetMidRunTests.cs
+index 09fa7d5d..0717ef55 100644
+--- a/src/CommunityToolkit.Maui.UnitTests/Animations/BindingSetMidRunTests.cs
++++ b/src/CommunityToolkit.Maui.UnitTests/Animations/BindingSetMidRunTests.cs
+@@ -3,7 +3,7 @@
+ 
+ namespace CommunityToolkit.Maui.UnitTests.Animations;
+ 
+-// .NET MAUI's SetBinding, which a Style's, VisualState's or Trigger's setter whose value is a binding goes through too, keeps the frame the view shows under the binding (AnimationWriteContract.md L8)
++// .NET MAUI's SetBinding, which a VisualState's or Trigger's setter whose value is a binding goes through too, keeps the frame the view shows under the binding, and so does a Style's on .NET MAUI 11.0.10 (AnimationWriteContract.md L8)
+ public class BindingSetMidRunTests : BaseAnimationTest
+ {
+ 	const int frameOfTheBinding = 3;
+@@ -86,39 +86,63 @@ public void Animate_BindingSetMidRunOverTheDefaultValue_KeepsTheFrameUnderTheBin
+ 		Assert.Empty(rig.EscapedExceptions);
+ 	}
+ 
+-	// The setter's binding ranks below the kept frame, so the run never sees it, and a later change of its source is stored under that frame
++	// A Style's setter ranks below a binding's slot. .NET MAUI 11.0.10 still moved the run's frame into that slot, over the setter's value, so the run never saw the setter;
++	// from 11.0.20 on (dotnet/maui#40327) the setter replaces the frame as a plain setter does, an external write (AnimationWriteContract.md L8)
+ 	[Theory]
+ 	[MemberData(nameof(AnimationsWithEveryTickerTiming))]
+-	public void Animate_StyleWhoseSetterIsABindingAssignedMidRun_NeverShowsTheSettersValue(string animationName, string tickerTimingName)
++	public void Animate_StyleWhoseSetterIsABindingAssignedMidRun_EndsAtTheSettersValueUnlessMauiStoresItUnderTheFrame(string animationName, string tickerTimingName)
+ 	{
+ 		var animation = Enum.Parse<MatrixAnimation>(animationName);
+ 		using var rig = new ManualFrameRig(Enum.Parse<TickerTiming>(tickerTimingName), shouldStartFromLocalValues: false);
+ 		var property = MatrixAnimations.GetPrimaryProperty(animation);
+ 		var originalValue = rig.GetValue(property);
+-		var settersSource = new MatrixBindingSource { Value = MatrixValues.GetExternalWritesValue(property, originalValue) };
+-		var frameKeptUnderTheBinding = double.NaN;
++		var settersValue = MatrixValues.GetExternalWritesValue(property, originalValue);
++		var settersSource = new MatrixBindingSource { Value = settersValue };
++		var frameShownWhenTheStyleWasAssigned = double.NaN;
+ 
+ 		var runTask = MatrixAnimations.Create(animation).Animate(rig.View, TestContext.Current.CancellationToken);
+ 		rig.PumpUntil(() => runTask.IsCompleted && rig.View.GetTickingAnimationCount() is 0, () =>
+ 		{
+-			if (double.IsNaN(frameKeptUnderTheBinding) && rig.FrameCount >= frameOfTheBinding)
++			if (double.IsNaN(frameShownWhenTheStyleWasAssigned) && rig.FrameCount >= frameOfTheBinding)
+ 			{
+-				frameKeptUnderTheBinding = rig.GetValue(property);
+-				rig.View.Style = new Style(typeof(Label)) { Setters = { new Setter { Property = property, Value = new Binding(nameof(MatrixBindingSource.Value), BindingMode.OneWay, source: settersSource) } } };
++				frameShownWhenTheStyleWasAssigned = rig.GetValue(property);
++				rig.View.Style = CreateStyleWhoseSetterBindsTo(property, settersSource);
+ 			}
+ 		});
+ 		rig.PumpQuietFrames();
+ 
+-		var descriptionAtTheEnd = FormattableString.Invariant($"{animation}, Style whose setter binds {settersSource.Value} assigned over the frame {frameKeptUnderTheBinding}: original {originalValue}, at the end {rig.DescribeSync(property)}");
+-		Assert.True(rig.GetValue(property) == originalValue, "the run never saw the setter, so it ends at its original value: " + descriptionAtTheEnd);
++		Assert.NotEqual(settersValue, frameShownWhenTheStyleWasAssigned);
++		var doesMauiStoreTheSetterUnderTheFrame = DoesMauiStoreAStyleSettersBindingUnderAHandlerValue(property, frameShownWhenTheStyleWasAssigned, settersValue);
++		var descriptionAtTheEnd = FormattableString.Invariant($"{animation}, Style whose setter binds {settersValue} assigned over the frame {frameShownWhenTheStyleWasAssigned}, .NET MAUI stores the setter under the frame: {doesMauiStoreTheSetterUnderTheFrame}; original {originalValue}, at the end {rig.DescribeSync(property)}");
++
++		if (doesMauiStoreTheSetterUnderTheFrame)
++		{
++			Assert.True(rig.GetValue(property) == originalValue, "the run never saw the setter, so it ends at its original value: " + descriptionAtTheEnd);
++		}
++		else
++		{
++			Assert.True(rig.GetValue(property) == settersValue, "the setter replaced the frame, an external write, so the run ends at the setter's value: " + descriptionAtTheEnd);
++		}
++
+ 		Assert.True(rig.IsInSync(property), descriptionAtTheEnd);
+ 
+-		settersSource.Value = MatrixValues.GetLaterValue(property);
++		var settersLaterValue = MatrixValues.GetLaterValue(property);
++		settersSource.Value = settersLaterValue;
+ 		rig.RunPostedWork();
+ 
+-		var description = FormattableString.Invariant($"{descriptionAtTheEnd}; after the setter's source changed to {settersSource.Value}: {rig.DescribeSync(property)}");
+-		Assert.True(rig.GetValue(property) == frameKeptUnderTheBinding, "the view shows the frame the binding kept under it: " + description);
+-		Assert.True(rig.GetPlatformValue(property) == originalValue && rig.GetLastNotifiedValue(property) == originalValue, "the change is stored without a PropertyChanged, so the platform view keeps the end value: " + description);
++		var description = FormattableString.Invariant($"{descriptionAtTheEnd}; after the setter's source changed to {settersLaterValue}: {rig.DescribeSync(property)}");
++
++		if (doesMauiStoreTheSetterUnderTheFrame)
++		{
++			Assert.True(rig.GetValue(property) == frameShownWhenTheStyleWasAssigned, "the view shows the frame the binding kept under it: " + description);
++			Assert.True(rig.GetPlatformValue(property) == originalValue && rig.GetLastNotifiedValue(property) == originalValue, "the change is stored without a PropertyChanged, so the platform view keeps the end value: " + description);
++		}
++		else
++		{
++			Assert.True(rig.GetValue(property) == settersLaterValue, "the setter's binding keeps following its source: " + description);
++			Assert.True(rig.IsInSync(property), description);
++		}
++
+ 		Assert.Equal(TaskStatus.RanToCompletion, runTask.Status);
+ 		Assert.Empty(rig.EscapedExceptions);
+ 	}
+@@ -285,6 +309,22 @@ static void AddTheDataTriggerWithABindingSetter(ManualFrameRig rig, BindableProp
+ 		rig.View.Triggers.Add(dataTrigger);
+ 	}
+ 
++	// Asks .NET MAUI itself, on a view that no run writes, rather than reading its version: a servicing release changed this (dotnet/maui#40327, 11.0.20)
++	static bool DoesMauiStoreAStyleSettersBindingUnderAHandlerValue(BindableProperty property, double handlerValue, double settersValue)
++	{
++		var viewWithoutARun = new Label();
++		viewWithoutARun.SetValueFromRenderer(property, handlerValue);
++		viewWithoutARun.Style = CreateStyleWhoseSetterBindsTo(property, new MatrixBindingSource { Value = settersValue });
++
++		var shownValue = (double)viewWithoutARun.GetValue(property);
++		Assert.True(shownValue == handlerValue || shownValue == settersValue, FormattableString.Invariant($".NET MAUI shows neither the handler value {handlerValue} nor the setter's value {settersValue}, but {shownValue}"));
++
++		return shownValue == handlerValue;
++	}
++
++	static Style CreateStyleWhoseSetterBindsTo(BindableProperty property, MatrixBindingSource source) =>
++		new(typeof(Label)) { Setters = { new Setter { Property = property, Value = new Binding(nameof(MatrixBindingSource.Value), BindingMode.OneWay, source: source) } } };
++
+ 	static TheoryData<string, bool, StepAfterTheEnd, string> BuildAnimationsWithEveryStartLaterStepAndTickerTiming()
+ 	{
+ 		var rows = new TheoryData<string, bool, StepAfterTheEnd, string>();

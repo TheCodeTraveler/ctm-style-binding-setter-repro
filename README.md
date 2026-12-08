@@ -29,7 +29,7 @@ Job `ctm-theory` (CTM at `0597a8261f984c1c8c2aee690d50e06300ab19bc`, `BindingSet
 
 - `control` (11.0.10, no fix): passes.
 - `bug` (11.0.20, no fix): fails with 24 failures and `the run never saw the setter`.
-- `fix` (11.0.10 and 11.0.20): passes with `ctm/fix.patch` applied.
+- `fix` (11.0.10 and 11.0.20): passes with `patches/ctm-fix.patch` applied.
 
 The run is green only when all legs hold.
 
