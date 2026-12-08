@@ -48,9 +48,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Clone CommunityToolkit/Maui at the pinned commit
+        # A short path, as CommunityToolkit/Maui's own CI uses: its longest test paths exceed Windows' 260-character limit under this repo's longer checkout folder
         run: |
-          git clone https://github.com/CommunityToolkit/Maui ctm
-          git -C ctm checkout --detach "$CTM_COMMIT"
+          git clone -c core.longpaths=true https://github.com/CommunityToolkit/Maui D:/c
+          git -C D:/c checkout --detach "$CTM_COMMIT"
       - name: Apply the fix
         if: matrix.fix
         run: |
@@ -58,16 +59,16 @@ jobs:
             echo "::error::patches/ctm-fix.patch is missing, so the fix legs cannot run"
             exit 1
           fi
-          git -C ctm apply ../patches/ctm-fix.patch
+          git -C D:/c apply "$GITHUB_WORKSPACE/patches/ctm-fix.patch"
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          global-json-file: ctm/global.json
+          global-json-file: D:/c/global.json
       - name: Install the maui workload
         run: dotnet workload install maui
       - name: Run CTM's BindingSetMidRunTests
         run: |
           set +e
-          dotnet test --project ctm/src/CommunityToolkit.Maui.UnitTests -c Release -p:MauiPackageVersion=${{ matrix.maui }} -- --filter-class "CommunityToolkit.Maui.UnitTests.Animations.BindingSetMidRunTests" | tee test.log
+          dotnet test --project D:/c/src/CommunityToolkit.Maui.UnitTests -c Release -p:MauiPackageVersion=${{ matrix.maui }} -- --filter-class "CommunityToolkit.Maui.UnitTests.Animations.BindingSetMidRunTests" | tee test.log
           echo "${PIPESTATUS[0]}" > test.exitcode
           exit 0
       - name: Check the result
@@ -83,5 +84,5 @@ jobs:
           fi
       - name: Check that the run used the intended MAUI version
         run: |
-          found=$(grep -rl "Microsoft.Maui.Controls.Core/${{ matrix.maui }}" ctm/src --include=project.assets.json | head -n 1)
+          found=$(grep -rl "Microsoft.Maui.Controls.Core/${{ matrix.maui }}" D:/c/src --include=project.assets.json | head -n 1)
           [ -n "$found" ] || { echo "::error::no project.assets.json holds Microsoft.Maui.Controls.Core/${{ matrix.maui }}"; exit 1; }
